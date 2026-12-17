@@ -1,0 +1,36 @@
+@startuml
+title Warmhouse Component Diagram: Device Registration (To-Be)
+top to bottom direction
+!include <C4/C4_Component>
+
+Container(Gateway, "API Gateway", "Go, net/http", "Единая точка входа: проверка токена и прав, маршрутизация запросов")
+Container(UsersService, "Пользователи и дома", "Go, net/http", "Управление пользователями, домами и правами доступа")
+ContainerQueue(Broker, "Брокер событий", "RabbitMQ", "Обмен событиями и командами между сервисами")
+ContainerDb(RegistrationServiceDb, "БД регистрации устройств", "PostgreSQL", "Устройства и справочник типов")
+System_Ext(devices, "Устройства умного дома", "Отопление, свет, ворота, камеры и партнёрские устройства")
+
+Container_Boundary(RegistrationService, "Регистрация устройств") {
+  Component(Api, "API", "Go, net/http", "Принимает REST-запросы")
+  Component(UsersClient, "Клиент пользователей и домов", "Go, net/http", "Проверяет дом")
+  Component(TypeChecker, "Проверка типа", "Go", "Сверяет тип устройства со справочником")
+  Component(DeviceClient, "Клиент устройств", "Go", "Запрашивает у устройства его тип")
+  Component(BrokerSubscriber, "Подписчик на брокер", "Go, amqp091-go", "Принимает события домов")
+  Component(EventPublisher, "Публикатор событий", "Go, amqp091-go", "Публикует события устройств")
+  Component(Repository, "Репозиторий", "Go, pgx", "Читает и записывает устройства и справочник типов")
+}
+
+Rel(Gateway, Api, "Запросы", "HTTPS, REST")
+Rel(Broker, BrokerSubscriber, "События домов")
+Rel(EventPublisher, Broker, "События устройств")
+Rel(Repository, RegistrationServiceDb, "Читает и записывает", "SQL")
+Rel(Api, UsersClient, "Проверяет дом")
+Rel(UsersClient, UsersService, "Проверяет дом", "REST")
+Rel(Api, TypeChecker, "Проверяет тип устройства")
+Rel(TypeChecker, DeviceClient, "Запрашивает тип устройства")
+Rel(TypeChecker, Repository, "Читает справочник типов")
+BiRel(DeviceClient, devices, "Запрашивает тип и получает ответ", "Стандартные протоколы")
+Rel(Api, Repository, "Устройства и справочник типов")
+Rel(Api, EventPublisher, "События устройств")
+Rel(BrokerSubscriber, Repository, "Отвязывает устройства дома")
+Rel(BrokerSubscriber, EventPublisher, "События отвязки устройств")
+@enduml

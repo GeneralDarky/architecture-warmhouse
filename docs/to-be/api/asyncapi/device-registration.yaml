@@ -1,0 +1,129 @@
+asyncapi: 3.0.0
+info:
+  title: Device Registration Events
+  version: 1.0.0
+  description: |
+    События сервиса «Регистрация устройств» через брокер RabbitMQ.
+    Сервис публикует события устройств и принимает события домов:
+    при удалении дома его устройства отвязываются.
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    description: Брокер событий системы
+defaultContentType: application/json
+channels:
+  houseDeleted:
+    address: house.deleted
+    description: Дом удалён (публикует «Пользователи и дома»)
+    messages:
+      houseDeleted:
+        $ref: '#/components/messages/HouseDeleted'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  deviceRegistered:
+    address: device.registered
+    description: Устройство зарегистрировано
+    messages:
+      deviceRegistered:
+        $ref: '#/components/messages/DeviceRegistered'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  deviceRemoved:
+    address: device.removed
+    description: Устройство удалено пользователем
+    messages:
+      deviceRemoved:
+        $ref: '#/components/messages/DeviceRemoved'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  deviceUnlinked:
+    address: device.unlinked
+    description: Устройство отвязано от дома из-за удаления дома
+    messages:
+      deviceUnlinked:
+        $ref: '#/components/messages/DeviceUnlinked'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+operations:
+  onHouseDeleted:
+    action: receive
+    channel:
+      $ref: '#/channels/houseDeleted'
+    summary: Отвязывает устройства удалённого дома
+  publishDeviceRegistered:
+    action: send
+    channel:
+      $ref: '#/channels/deviceRegistered'
+    summary: Публикует регистрацию устройства
+  publishDeviceRemoved:
+    action: send
+    channel:
+      $ref: '#/channels/deviceRemoved'
+    summary: Публикует удаление устройства
+  publishDeviceUnlinked:
+    action: send
+    channel:
+      $ref: '#/channels/deviceUnlinked'
+    summary: Публикует отвязку устройства от дома
+components:
+  messages:
+    HouseDeleted:
+      name: HouseDeleted
+      title: Дом удалён
+      payload:
+        $ref: '#/components/schemas/HouseDeletedPayload'
+    DeviceRegistered:
+      name: DeviceRegistered
+      title: Устройство зарегистрировано
+      payload:
+        $ref: '#/components/schemas/DevicePayload'
+    DeviceRemoved:
+      name: DeviceRemoved
+      title: Устройство удалено
+      payload:
+        $ref: '#/components/schemas/DevicePayload'
+    DeviceUnlinked:
+      name: DeviceUnlinked
+      title: Устройство отвязано от дома
+      payload:
+        $ref: '#/components/schemas/DevicePayload'
+  schemas:
+    HouseDeletedPayload:
+      type: object
+      required: [houseId, occurredAt]
+      properties:
+        houseId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+    DevicePayload:
+      type: object
+      required: [deviceId, houseId, deviceTypeId, name, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId:
+          type: string
+          format: uuid
+          description: Дом, к которому относилось устройство
+        deviceTypeId: { type: string, format: uuid }
+        name: { type: string }
+        occurredAt: { type: string, format: date-time }

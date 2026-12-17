@@ -1,0 +1,99 @@
+@startuml
+title Warmhouse Code Diagram: Heating (To-Be)
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+package "Модели" {
+  class Command <<struct>> {
+    +DeviceID: string
+    +TargetTemperature: float64
+    +Source: string
+  }
+  class DeviceData <<struct>> {
+    +DeviceID: string
+    +CurrentTemperature: float64
+    +Available: bool
+    +ReceivedAt: time.Time
+  }
+  class HeatingState <<struct>> {
+    +DeviceID: string
+    +TargetTemperature: float64
+    +CurrentTemperature: float64
+    +Available: bool
+    +UpdatedAt: time.Time
+  }
+}
+
+package "Интерфейсы" {
+  interface DeviceClient {
+    +SendCommand(cmd Command) error
+    +RequestData(deviceID string) error
+  }
+  interface StateRepository {
+    +Save(state HeatingState) error
+    +Get(deviceID string) (HeatingState, error)
+  }
+  interface EventPublisher {
+    +PublishStateChanged(state HeatingState) error
+  }
+}
+
+package "Компоненты сервиса" {
+  class ApiHandler <<struct>> {
+    +GetState(w, r)
+    +SendCommand(w, r)
+  }
+  class BrokerSubscriber <<struct>> {
+    +Run(ctx) error
+    -handleMessage(msg amqp.Delivery)
+  }
+  class CommandHandler <<struct>> {
+    +Handle(cmd Command) error
+  }
+  class StateManager <<struct>> {
+    +ApplyCommand(cmd Command) error
+    +ApplyDeviceData(data DeviceData) error
+    +GetState(deviceID string) (HeatingState, error)
+  }
+  class StateRequestor <<struct>> {
+    +Start(ctx)
+    -poll()
+  }
+  class StateReceiver <<struct>> {
+    +OnData(data DeviceData) error
+    +OnUnavailable(deviceID string) error
+  }
+}
+
+package "Реализации" {
+  class StdDeviceClient <<struct>> {
+    Обмен по стандартным протоколам
+  }
+  class PgRepository <<struct>> {
+    -pool: pgxpool.Pool
+  }
+  class AmqpPublisher <<struct>> {
+    -channel: amqp091.Channel
+  }
+}
+
+ApiHandler --> CommandHandler : команды пользователя
+ApiHandler --> StateManager : читает состояние
+BrokerSubscriber --> CommandHandler : команды сценариев
+CommandHandler --> StateManager : обновляет состояние
+CommandHandler --> DeviceClient : отправляет команду
+StateRequestor --> DeviceClient : запрашивает данные
+StdDeviceClient --> StateReceiver : передаёт данные устройств
+StateReceiver --> StateManager : обновляет состояние
+StateManager --> StateRepository : сохраняет и читает
+StateManager --> EventPublisher : публикует изменения
+
+StdDeviceClient ..|> DeviceClient
+PgRepository ..|> StateRepository
+AmqpPublisher ..|> EventPublisher
+
+CommandHandler ..> Command
+StateReceiver ..> DeviceData
+StateManager ..> HeatingState
+@enduml

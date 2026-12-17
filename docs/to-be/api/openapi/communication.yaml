@@ -1,0 +1,294 @@
+openapi: 3.0.3
+info:
+  title: Communication API
+  version: 1.0.0
+  description: |
+    REST API сервиса «Коммуникации» системы «Тёплый дом».
+    Сервис хранит контакты пользователей и историю уведомлений со статусами доставки.
+    Уведомления формируются из событий брокера (см. AsyncAPI), через REST их только читают.
+    Получатели уведомлений дома обновляются по событиям добавления и удаления пользователей дома.
+    Запросы приходят через API Gateway, который проверяет токен и права на дом.
+servers:
+  - url: https://api.warmhouse.example/api/v1
+    description: API Gateway
+tags:
+  - name: Contacts
+    description: Контакты пользователя
+  - name: Notifications
+    description: Уведомления и статусы доставки
+  - name: Reference
+    description: Каналы доставки
+security:
+  - bearerAuth: []
+paths:
+  /channels:
+    get:
+      tags: [Reference]
+      summary: Каналы доставки уведомлений
+      operationId: listChannels
+      responses:
+        '200':
+          description: Список каналов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Channel'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users/me/contacts:
+    get:
+      tags: [Contacts]
+      summary: Контакты текущего пользователя
+      operationId: listMyContacts
+      responses:
+        '200':
+          description: Список контактов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Contact'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Contacts]
+      summary: Добавить контакт
+      operationId: createContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactInput'
+      responses:
+        '201':
+          description: Контакт добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users/me/contacts/{contactId}:
+    parameters:
+      - $ref: '#/components/parameters/ContactId'
+    put:
+      tags: [Contacts]
+      summary: Изменить контакт
+      operationId: updateContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactInput'
+      responses:
+        '200':
+          description: Контакт изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Contacts]
+      summary: Удалить контакт
+      operationId: deleteContact
+      responses:
+        '204':
+          description: Контакт удалён
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /houses/{houseId}/notifications:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [Notifications]
+      summary: История уведомлений дома
+      operationId: listHouseNotifications
+      description: Уведомления отсортированы от новых к старым.
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Страница уведомлений
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /notifications/{notificationId}:
+    parameters:
+      - $ref: '#/components/parameters/NotificationId'
+    get:
+      tags: [Notifications]
+      summary: Уведомление со статусами доставки
+      operationId: getNotification
+      responses:
+        '200':
+          description: Уведомление
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationWithDeliveries'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    HouseId:
+      name: houseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ContactId:
+      name: contactId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    NotificationId:
+      name: notificationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    From:
+      name: from
+      in: query
+      required: false
+      description: Начало периода (включительно)
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      required: false
+      description: Конец периода (не включая)
+      schema: { type: string, format: date-time }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Значение nextCursor из предыдущего ответа
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: Ошибка в запросе
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Не передан или недействителен токен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    Channel:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: integer }
+        code:
+          type: string
+          example: telegram
+        name:
+          type: string
+          example: Telegram
+    ContactInput:
+      type: object
+      required: [channelCode, address]
+      properties:
+        channelCode:
+          type: string
+          example: email
+          description: Код канала из справочника /channels
+        address:
+          type: string
+          example: user@example.com
+          description: Адрес в канале (телефон, почта, идентификатор в мессенджере)
+    Contact:
+      allOf:
+        - $ref: '#/components/schemas/ContactInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+    Notification:
+      type: object
+      required: [id, houseId, type, text, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid, nullable: true }
+        type:
+          type: string
+          enum: [device_unavailable, motion_detected]
+          description: Событие, из которого сформировано уведомление
+        text:
+          type: string
+          example: Котёл в подвале не отвечает, отопление переведено в безопасный режим
+        createdAt: { type: string, format: date-time }
+    Delivery:
+      type: object
+      required: [contactId, channelCode, status]
+      properties:
+        contactId: { type: string, format: uuid }
+        channelCode: { type: string, example: sms }
+        status:
+          type: string
+          enum: [pending, sent, delivered, failed]
+        sentAt: { type: string, format: date-time, nullable: true }
+        deliveredAt: { type: string, format: date-time, nullable: true }
+        error: { type: string, nullable: true }
+    NotificationWithDeliveries:
+      allOf:
+        - $ref: '#/components/schemas/Notification'
+        - type: object
+          required: [deliveries]
+          properties:
+            deliveries:
+              type: array
+              items: { $ref: '#/components/schemas/Delivery' }
+    NotificationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Notification' }
+        nextCursor:
+          type: string
+          nullable: true
+          description: Пусто, если уведомлений больше нет

@@ -1,0 +1,205 @@
+openapi: 3.0.3
+info:
+  title: Light API
+  version: 1.0.0
+  description: |
+    REST API сервиса «Освещение» системы «Тёплый дом».
+    Сервис хранит последнее состояние светильников и отдаёт его даже при недоступности
+    других сервисов. Состояние обновляется сразу при ответе или сообщении устройства.
+    Запросы приходят через API Gateway, который проверяет токен и права на дом.
+servers:
+  - url: https://api.warmhouse.example/api/v1
+    description: API Gateway
+tags:
+  - name: Light
+    description: Освещение дома
+security:
+  - bearerAuth: []
+paths:
+  /houses/{houseId}/lights:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [Light]
+      summary: Состояние освещения всех светильников дома
+      operationId: listLightStates
+      responses:
+        '200':
+          description: Состояния светильников
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LightState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /lights/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [Light]
+      summary: Состояние светильника
+      operationId: getLightState
+      responses:
+        '200':
+          description: Состояние светильника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LightState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /lights/{deviceId}/commands:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      tags: [Light]
+      summary: Отправить команду устройству
+      operationId: sendLightCommand
+      description: |
+        Команда пользователя передаётся устройству сразу, без брокера.
+        Ответ 202 означает, что команда отправлена; пока устройство не подтвердило
+        новое состояние, в состоянии заполнено поле pendingCommand.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandInput'
+            examples:
+              turnOff:
+                value: { command: turn_off }
+              brightness:
+                value: { command: keep_level, params: { brightness: 70 } }
+              color:
+                value: { command: set_color, params: { color: { r: 255, g: 200, b: 150 } } }
+      responses:
+        '202':
+          description: Команда отправлена устройству
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandAccepted'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/DeviceUnavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    HouseId:
+      name: houseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Ошибка в запросе
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Не передан или недействителен токен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DeviceUnavailable:
+      description: Устройство недоступно, команда не отправлена
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    LightState:
+      type: object
+      required: [deviceId, houseId, isOn, available, updatedAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        isOn: { type: boolean }
+        brightness:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: Пусто, если светильник не поддерживает яркость
+        color:
+          allOf:
+            - $ref: '#/components/schemas/Color'
+          nullable: true
+          description: Пусто, если светильник не поддерживает цвет
+        available: { type: boolean }
+        pendingCommand: { $ref: '#/components/schemas/PendingCommand' }
+        updatedAt: { type: string, format: date-time }
+    Color:
+      type: object
+      description: Цвет RGB, 0-255 по каналу
+      required: [r, g, b]
+      properties:
+        r: { type: integer, minimum: 0, maximum: 255 }
+        g: { type: integer, minimum: 0, maximum: 255 }
+        b: { type: integer, minimum: 0, maximum: 255 }
+    PendingCommand:
+      type: object
+      nullable: true
+      description: Отправленная команда, которую устройство ещё не подтвердило (интерфейс показывает «включается / выключается»)
+      required: [requestId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        command: { type: string, example: turn_on }
+        issuedAt: { type: string, format: date-time }
+    CommandInput:
+      type: object
+      description: Для keep_level в params передаётся brightness, для set_color - color. Параметры, которые устройство не поддерживает, отклоняются с ошибкой 400.
+      required: [command]
+      properties:
+        command:
+          type: string
+          enum: [turn_on, turn_off, keep_level, set_color]
+          description: Код команды из справочника типа устройства
+        params:
+          type: object
+          additionalProperties: true
+          properties:
+            brightness:
+              type: integer
+              minimum: 0
+              maximum: 100
+              example: 70
+              description: Яркость, % (для keep_level)
+            color: { $ref: '#/components/schemas/Color' }
+    CommandAccepted:
+      type: object
+      required: [requestId, deviceId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        command: { type: string }
+        issuedAt: { type: string, format: date-time }

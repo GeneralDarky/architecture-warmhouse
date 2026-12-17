@@ -1,0 +1,400 @@
+@startuml
+title Warmhouse ER Diagram (To-Be)
+top to bottom direction
+hide circle
+skinparam linetype ortho
+
+package "Пользователи и дома" {
+  entity user_status {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+  }
+  note right of user_status : Состояние пользователя\n(активен, блокирован, только просмотр)
+
+  entity app_user {
+    * id : uuid <<PK>>
+    --
+    * email : text
+    * password_hash : text
+    * name : text
+    * status_id : tinyint <<FK>>
+  }
+  note right of app_user : Пользователь
+
+  entity admin_role {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+  }
+  note right of admin_role : Роль администратора
+
+  entity administrator {
+    * user_id : uuid <<PK, FK>>
+    --
+    * admin_role_id : tinyint <<FK>>
+  }
+  note right of administrator : Администратор\n(пользователь с правами управления)
+
+  entity house_role {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+  }
+  note right of house_role : Роль в доме\n(владелец, член семьи)
+
+  entity house {
+    * id : uuid <<PK>>
+    --
+    * name : text
+    * address : text
+  }
+  note right of house : Дом
+
+  entity house_user {
+    * house_id : uuid <<PK, FK>>
+    * user_id : uuid <<PK, FK>>
+    --
+    * house_role_id : tinyint <<FK>>
+  }
+  note right of house_user : Пользователь дома
+
+  entity auth_token {
+    * id : uuid <<PK>>
+    --
+    * user_id : uuid <<FK>>
+    * token_hash : text
+    * expires_at : timestamp
+  }
+  note right of auth_token : Токен доступа
+}
+
+package "Регистрация устройств" {
+  entity device_type {
+    * id : uuid <<PK>>
+    --
+    * name : text
+    description : text
+  }
+  note right of device_type : Тип устройства (справочник)
+
+  entity device {
+    * id : uuid <<PK>>
+    --
+    * house_id : uuid
+    * type_id : uuid <<FK>>
+    * name : text
+    * registered_at : timestamp
+  }
+  note right of device : Устройство
+}
+
+package "Отопление" {
+  entity heating_state {
+    * device_id : uuid <<PK>>
+    --
+    * house_id : uuid
+    target_temperature : numeric
+    current_temperature : numeric
+    * available : boolean
+    * updated_at : timestamp
+  }
+  note right of heating_state : Состояние отопления
+}
+
+package "Освещение" {
+  entity light_state {
+    * device_id : uuid <<PK>>
+    --
+    * house_id : uuid
+    * is_on : boolean
+    brightness : smallint
+    color_r : smallint
+    color_g : smallint
+    color_b : smallint
+    * available : boolean
+    * updated_at : timestamp
+  }
+  note right of light_state : Состояние света\nbrightness: 0-100 %, цвет RGB: 0-255 по каналу\nпустые значения: устройство не поддерживает
+}
+
+package "Ворота" {
+  entity gate_state {
+    * device_id : uuid <<PK>>
+    --
+    * house_id : uuid
+    position : text
+    last_command : text
+    last_command_at : timestamp
+    * available : boolean
+    * updated_at : timestamp
+  }
+  note right of gate_state : Состояние ворот
+}
+
+package "Видеонаблюдение" {
+  entity camera_state {
+    * device_id : uuid <<PK>>
+    --
+    * house_id : uuid
+    * is_recording : boolean
+    * available : boolean
+    * updated_at : timestamp
+  }
+  note right of camera_state : Состояние камеры
+
+  entity video_recording {
+    * id : uuid <<PK>>
+    --
+    * device_id : uuid <<FK>>
+    * house_id : uuid
+    * started_at : timestamp
+    ended_at : timestamp
+    * storage_key : text
+    size_bytes : bigint
+  }
+  note right of video_recording : Видеозапись (файл во внешнем S3)
+}
+
+package "Телеметрия" {
+  entity state_record {
+    * id : uuid <<PK>>
+    --
+    * device_id : uuid
+    * house_id : uuid
+    * state : jsonb
+    * available : boolean
+    * recorded_at : timestamp
+  }
+  note right of state_record : Запись истории состояния устройства
+}
+
+package "Сценарии" {
+  entity trigger_type {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+  }
+  note right of trigger_type : Тип запуска\n(по расписанию, по условию)
+
+  entity step_type {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+  }
+  note right of step_type : Тип шага\n(команда, проверка условия, завершение)
+
+  entity comparison_operator {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+  }
+  note right of comparison_operator : Оператор сравнения\n(=, <>, >, <, >=, <=)
+
+  entity check_action {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+  }
+  note right of check_action : Что делать после проверки\n(продолжить, пропустить шаг, перейти к шагу, остановиться)
+
+  entity wait_type {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+  }
+  note right of wait_type : Тип ожидания после команды\n(не ждать, пауза по времени, ждать завершения)
+
+  entity device_command {
+    * id : uuid <<PK>>
+    --
+    * device_type_id : uuid
+    * code : text
+    * name : text
+  }
+  note right of device_command : Команда типа устройства\n(например: включить, выключить, открыть)
+
+  entity scenario {
+    * id : uuid <<PK>>
+    --
+    * house_id : uuid
+    * name : text
+    * enabled : boolean
+    * trigger_type_id : tinyint <<FK>>
+    trigger_condition_id : uuid <<FK>>
+    * created_at : timestamp
+  }
+  note right of scenario : Сценарий
+
+  entity scenario_schedule {
+    * scenario_id : uuid <<PK, FK>>
+    --
+    * cron_expression : text
+    * timezone : text
+    next_run_at : timestamp
+  }
+  note right of scenario_schedule : Расписание запуска сценария
+
+  entity scenario_condition {
+    * id : uuid <<PK>>
+    --
+    * device_id : uuid
+    * parameter : text
+    * operator_id : tinyint <<FK>>
+    * value : text
+  }
+  note right of scenario_condition : Условие\n(параметр устройства, оператор, значение)
+
+  entity scenario_action {
+    * id : uuid <<PK>>
+    --
+    * scenario_id : uuid <<FK>>
+    * name : text
+  }
+  note right of scenario_action : Действие сценария\n(последовательность шагов)
+
+  entity scenario_step {
+    * id : uuid <<PK>>
+    --
+    * action_id : uuid <<FK>>
+    * position : smallint
+    * step_type_id : tinyint <<FK>>
+  }
+  note right of scenario_step : Шаг действия\n(position уникален внутри действия)
+
+  entity scenario_step_command {
+    * step_id : uuid <<PK, FK>>
+    --
+    * target_device_id : uuid
+    * command_id : smallint <<FK>>
+    params : jsonb
+    * wait_type_id : tinyint <<FK>>
+    wait_seconds : integer
+  }
+  note right of scenario_step_command : Шаг-команда устройству\n(wait_seconds: длительность паузы или предельное время ожидания)
+
+  entity scenario_step_check {
+    * step_id : uuid <<PK, FK>>
+    --
+    * condition_id : uuid <<FK>>
+    * on_true_action_id : tinyint <<FK>>
+    on_true_step_id : uuid <<FK>>
+    * on_false_action_id : tinyint <<FK>>
+    on_false_step_id : uuid <<FK>>
+  }
+  note right of scenario_step_check : Шаг-проверка условия\n(step_id заполняется только при переходе к шагу)
+
+}
+
+package "Коммуникации" {
+  entity channel {
+    * id : tinyint <<PK>>
+    --
+    * code : text
+    * name : text
+    * protocol : text
+    * endpoint : text
+  }
+  note right of channel : Канал доставки\n(протокол и точка подключения)
+
+  entity contact {
+    * id : uuid <<PK>>
+    --
+    * user_id : uuid
+    * channel_id : tinyint <<FK>>
+    * address : text
+  }
+  note right of contact : Контакт пользователя в канале
+
+  entity house_recipient {
+    * house_id : uuid <<PK>>
+    * user_id : uuid <<PK>>
+  }
+  note right of house_recipient : Получатель уведомлений дома
+
+  entity notification {
+    * id : uuid <<PK>>
+    --
+    * house_id : uuid
+    device_id : uuid
+    * type : text
+    * text : text
+    * created_at : timestamp
+  }
+  note right of notification : Уведомление
+
+  entity delivery_status {
+    * id : uuid <<PK>>
+    --
+    * notification_id : uuid <<FK>>
+    * contact_id : uuid <<FK>>
+    * status : text
+    sent_at : timestamp
+    delivered_at : timestamp
+    error : text
+  }
+  note right of delivery_status : Доставка уведомления по контакту
+}
+
+user_status ||--o{ app_user
+app_user ||--o| administrator
+admin_role ||--o{ administrator
+house_role ||--o{ house_user
+app_user ||--o{ house_user
+house ||--o{ house_user
+app_user ||--o{ auth_token
+
+device_type ||--o{ device
+
+video_recording }o--|| camera_state
+
+trigger_type ||--o{ scenario
+scenario ||--o| scenario_schedule
+scenario_condition |o--o{ scenario
+comparison_operator ||--o{ scenario_condition
+scenario ||--|{ scenario_action
+scenario_action ||--|{ scenario_step
+step_type ||--o{ scenario_step
+scenario_step ||--o| scenario_step_command
+scenario_step ||--o| scenario_step_check
+scenario_condition ||--o{ scenario_step_check
+check_action ||--o{ scenario_step_check : on_true
+check_action ||--o{ scenario_step_check : on_false
+scenario_step |o--o{ scenario_step_check : on_true_step
+scenario_step |o--o{ scenario_step_check : on_false_step
+wait_type ||--o{ scenario_step_command
+device_command ||--o{ scenario_step_command
+
+channel ||--o{ contact
+contact }o--|| app_user
+notification ||--o{ delivery_status
+contact ||--o{ delivery_status
+
+house ||..o{ device
+device ||..o| heating_state
+device ||..o| light_state
+device ||..o| gate_state
+device ||..o| camera_state
+device ||..o{ state_record
+house ||..o{ heating_state
+house ||..o{ light_state
+house ||..o{ gate_state
+house ||..o{ camera_state
+house ||..o{ video_recording
+house ||..o{ state_record
+house ||..o{ scenario
+device_type ||..o{ device_command
+device ||..o{ scenario_condition
+device ||..o{ scenario_step_command
+house ||..o{ house_recipient
+app_user ||..o{ house_recipient
+house ||..o{ notification
+@enduml

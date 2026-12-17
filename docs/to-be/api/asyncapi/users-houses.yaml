@@ -1,0 +1,105 @@
+asyncapi: 3.0.0
+info:
+  title: Users and Houses Events
+  version: 1.0.0
+  description: |
+    События сервиса «Пользователи и дома» через брокер RabbitMQ.
+    Сервис публикует события домов: удаление дома, добавление и удаление пользователя дома.
+    Подписчики: «Регистрация устройств», «Сценарии», «Коммуникации».
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    description: Брокер событий системы
+defaultContentType: application/json
+channels:
+  houseDeleted:
+    address: house.deleted
+    description: Дом удалён
+    messages:
+      houseDeleted:
+        $ref: '#/components/messages/HouseDeleted'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  houseUserAdded:
+    address: house.user.added
+    description: Пользователь добавлен в дом
+    messages:
+      houseUserAdded:
+        $ref: '#/components/messages/HouseUserAdded'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  houseUserRemoved:
+    address: house.user.removed
+    description: Пользователь удалён из дома
+    messages:
+      houseUserRemoved:
+        $ref: '#/components/messages/HouseUserRemoved'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+operations:
+  publishHouseDeleted:
+    action: send
+    channel:
+      $ref: '#/channels/houseDeleted'
+    summary: Публикует удаление дома
+  publishHouseUserAdded:
+    action: send
+    channel:
+      $ref: '#/channels/houseUserAdded'
+    summary: Публикует добавление пользователя в дом
+  publishHouseUserRemoved:
+    action: send
+    channel:
+      $ref: '#/channels/houseUserRemoved'
+    summary: Публикует удаление пользователя из дома
+components:
+  messages:
+    HouseDeleted:
+      name: HouseDeleted
+      title: Дом удалён
+      payload:
+        $ref: '#/components/schemas/HouseDeletedPayload'
+    HouseUserAdded:
+      name: HouseUserAdded
+      title: Пользователь добавлен в дом
+      payload:
+        $ref: '#/components/schemas/HouseUserPayload'
+    HouseUserRemoved:
+      name: HouseUserRemoved
+      title: Пользователь удалён из дома
+      payload:
+        $ref: '#/components/schemas/HouseUserPayload'
+  schemas:
+    HouseDeletedPayload:
+      type: object
+      required: [houseId, occurredAt]
+      properties:
+        houseId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+    HouseUserPayload:
+      type: object
+      required: [houseId, userId, occurredAt]
+      properties:
+        houseId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        role:
+          type: string
+          enum: [owner, member]
+          description: Роль в доме (только при добавлении)
+        occurredAt: { type: string, format: date-time }

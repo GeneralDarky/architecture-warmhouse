@@ -1,0 +1,15 @@
+@startuml
+title Warmhouse Context Diagram (As-Is)
+!include <C4/C4_Context>
+
+Person(user, "Клиент", "Управляет отоплением через веб-клиент")
+Person(installer, "Специалист", "Выезжает на установку, подключает отопление дома к системе")
+
+System(WarmhouseSystem, "Система Тёплый дом", "Монолит на Go с PostgreSQL")
+System_Ext(heating, "Модули отопления", "Включают отопление и передают температуру с датчика")
+
+Rel_D(user, WarmhouseSystem, "Смотрит температуру и включает отопление")
+Rel_D(installer, WarmhouseSystem, "Подключает отопление дома к системе")
+Rel_D(installer, heating, "Устанавливает модуль отопления")
+Rel_R(WarmhouseSystem, heating, "Синхронно опрашивает датчик температуры и отдаёт команды")
+@enduml

@@ -1,0 +1,380 @@
+openapi: 3.0.3
+info:
+  title: Scenarios API
+  version: 1.0.0
+  description: |
+    REST API сервиса «Сценарии» системы «Тёплый дом».
+    Запросы приходят через API Gateway, который проверяет токен и права пользователя.
+    Сценарий состоит из запуска (расписание или условие) и действий; действие - это
+    последовательность шагов (команда, проверка, завершение).
+    Переходы в шагах-проверках задаются номером шага (position) в рамках действия.
+servers:
+  - url: https://api.warmhouse.example/api/v1
+    description: API Gateway
+tags:
+  - name: Scenarios
+    description: Сценарии дома
+  - name: Reference
+    description: Справочники и команды устройств
+security:
+  - bearerAuth: []
+paths:
+  /houses/{houseId}/scenarios:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [Scenarios]
+      summary: Список сценариев дома
+      operationId: listScenarios
+      responses:
+        '200':
+          description: Список сценариев
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Scenario'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Scenarios]
+      summary: Создать сценарий
+      operationId: createScenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioInput'
+      responses:
+        '201':
+          description: Сценарий создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /scenarios/{scenarioId}:
+    parameters:
+      - $ref: '#/components/parameters/ScenarioId'
+    get:
+      tags: [Scenarios]
+      summary: Получить сценарий
+      operationId: getScenario
+      responses:
+        '200':
+          description: Сценарий
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Scenarios]
+      summary: Изменить сценарий (полная замена)
+      operationId: updateScenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioInput'
+      responses:
+        '200':
+          description: Сценарий изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Scenarios]
+      summary: Удалить сценарий
+      operationId: deleteScenario
+      responses:
+        '204':
+          description: Сценарий удалён
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /scenarios/{scenarioId}/enable:
+    parameters:
+      - $ref: '#/components/parameters/ScenarioId'
+    post:
+      tags: [Scenarios]
+      summary: Включить сценарий
+      operationId: enableScenario
+      responses:
+        '204':
+          description: Сценарий включён
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /scenarios/{scenarioId}/disable:
+    parameters:
+      - $ref: '#/components/parameters/ScenarioId'
+    post:
+      tags: [Scenarios]
+      summary: Отключить сценарий
+      operationId: disableScenario
+      responses:
+        '204':
+          description: Сценарий отключён
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /scenario-dictionaries:
+    get:
+      tags: [Reference]
+      summary: Справочники для составления сценариев
+      operationId: getScenarioDictionaries
+      description: Типы запуска, операторы сравнения, типы шагов, действия после проверки и типы ожидания.
+      responses:
+        '200':
+          description: Справочники
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dictionaries'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /device-commands:
+    get:
+      tags: [Reference]
+      summary: Команды типа устройства
+      operationId: listDeviceCommands
+      parameters:
+        - name: deviceTypeId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Команды выбранного типа устройства
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceCommand'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Reference]
+      summary: Добавить команду типу устройства (администратор)
+      operationId: createDeviceCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceCommandInput'
+      responses:
+        '201':
+          description: Команда добавлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceCommand'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    HouseId:
+      name: houseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ScenarioId:
+      name: scenarioId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Ошибка в запросе
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Не передан или недействителен токен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    ScenarioInput:
+      type: object
+      required: [name, enabled, trigger, actions]
+      properties:
+        name: { type: string, example: Открыть ворота и включить свет }
+        enabled: { type: boolean }
+        trigger: { $ref: '#/components/schemas/Trigger' }
+        actions:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Action' }
+    Scenario:
+      allOf:
+        - $ref: '#/components/schemas/ScenarioInput'
+        - type: object
+          required: [id, houseId, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            houseId: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+    Trigger:
+      type: object
+      description: Для типа schedule заполняется schedule, для типа condition - condition.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [schedule, condition]
+        schedule: { $ref: '#/components/schemas/Schedule' }
+        condition: { $ref: '#/components/schemas/Condition' }
+    Schedule:
+      type: object
+      required: [cronExpression, timezone]
+      properties:
+        cronExpression: { type: string, example: 0 7 * * * }
+        timezone: { type: string, example: Europe/Moscow }
+        nextRunAt: { type: string, format: date-time, readOnly: true }
+    Condition:
+      type: object
+      description: Сравнение параметра состояния устройства со значением (например, current_temperature < 10, available = false).
+      required: [deviceId, parameter, operator, value]
+      properties:
+        deviceId: { type: string, format: uuid }
+        parameter: { type: string, example: current_temperature }
+        operator:
+          type: string
+          enum: [eq, ne, gt, lt, gte, lte]
+        value: { type: string, example: '10' }
+    Action:
+      type: object
+      required: [name, steps]
+      properties:
+        name: { type: string }
+        steps:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Step' }
+    Step:
+      type: object
+      description: Для типа command заполняется command, для check - check. Тип finish завершает сценарий.
+      required: [position, type]
+      properties:
+        position:
+          type: integer
+          minimum: 1
+          description: Номер шага, уникален внутри действия
+        type:
+          type: string
+          enum: [command, check, finish]
+        command: { $ref: '#/components/schemas/CommandStep' }
+        check: { $ref: '#/components/schemas/CheckStep' }
+    CommandStep:
+      type: object
+      required: [targetDeviceId, commandId, wait]
+      properties:
+        targetDeviceId: { type: string, format: uuid }
+        commandId: { type: integer, format: int32 }
+        params:
+          type: object
+          additionalProperties: true
+        wait:
+          type: object
+          required: [type]
+          properties:
+            type:
+              type: string
+              enum: [none, delay, completion]
+            seconds:
+              type: integer
+              minimum: 1
+              description: Длительность паузы (delay) или предельное время ожидания (completion)
+    CheckStep:
+      type: object
+      required: [condition, onTrue, onFalse]
+      properties:
+        condition: { $ref: '#/components/schemas/Condition' }
+        onTrue: { $ref: '#/components/schemas/Outcome' }
+        onFalse: { $ref: '#/components/schemas/Outcome' }
+    Outcome:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [continue, skip_next, goto, stop]
+        gotoPosition:
+          type: integer
+          minimum: 1
+          description: Номер шага, к которому переходим (только для goto)
+    DictionaryItem:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        name: { type: string }
+    Dictionaries:
+      type: object
+      properties:
+        triggerTypes:
+          type: array
+          items: { $ref: '#/components/schemas/DictionaryItem' }
+        comparisonOperators:
+          type: array
+          items: { $ref: '#/components/schemas/DictionaryItem' }
+        stepTypes:
+          type: array
+          items: { $ref: '#/components/schemas/DictionaryItem' }
+        checkActions:
+          type: array
+          items: { $ref: '#/components/schemas/DictionaryItem' }
+        waitTypes:
+          type: array
+          items: { $ref: '#/components/schemas/DictionaryItem' }
+    DeviceCommandInput:
+      type: object
+      required: [deviceTypeId, code, name]
+      properties:
+        deviceTypeId: { type: string, format: uuid }
+        code: { type: string, example: open }
+        name: { type: string, example: Открыть }
+    DeviceCommand:
+      allOf:
+        - $ref: '#/components/schemas/DeviceCommandInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: integer, format: int32 }

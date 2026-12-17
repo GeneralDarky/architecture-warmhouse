@@ -1,0 +1,26 @@
+@startuml
+title Warmhouse Component Diagram: Users and Houses (To-Be)
+top to bottom direction
+!include <C4/C4_Component>
+
+Container(Gateway, "API Gateway", "Go, net/http", "Единая точка входа: проверка токена и прав, маршрутизация запросов")
+Container(RegistrationService, "Регистрация устройств", "Go, net/http", "Регистрация и хранение устройств, справочник типов")
+ContainerQueue(Broker, "Брокер событий", "RabbitMQ", "Обмен событиями и командами между сервисами")
+ContainerDb(UsersServiceDb, "БД пользователей и домов", "PostgreSQL", "Пользователи и дома")
+
+Container_Boundary(UsersService, "Пользователи и дома") {
+  Component(Api, "API", "Go, net/http", "Принимает REST-запросы")
+  Component(AuthManager, "Аутентификация и права", "Go", "Проверяет вход, выдаёт токен, проверяет токен и роль по БД")
+  Component(EventPublisher, "Публикатор событий", "Go, amqp091-go", "Публикует события домов: удаление дома, добавление и удаление пользователей")
+  Component(Repository, "Репозиторий", "Go, pgx", "Читает и записывает пользователей, дома, роли, токены и признак блокировки")
+}
+
+Rel(Gateway, Api, "Вход, проверка токена и прав, запросы", "HTTPS, REST")
+Rel(RegistrationService, Api, "Проверяет дом", "REST")
+Rel(Api, AuthManager, "Вход, проверка токена и прав")
+Rel(Api, Repository, "Пользователи, дома и роли")
+Rel(AuthManager, Repository, "Читает и записывает токены, роли и блокировку")
+Rel(Api, EventPublisher, "События домов: удаление, добавление и удаление пользователей")
+Rel(EventPublisher, Broker, "События домов: удаление, добавление и удаление пользователей")
+Rel(Repository, UsersServiceDb, "Читает и записывает", "SQL")
+@enduml

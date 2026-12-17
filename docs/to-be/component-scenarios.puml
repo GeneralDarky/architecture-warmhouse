@@ -1,0 +1,30 @@
+@startuml
+title Warmhouse Component Diagram: Scenarios (To-Be)
+top to bottom direction
+!include <C4/C4_Component>
+
+Container(Gateway, "API Gateway", "Go, net/http", "Единая точка входа: проверка токена и прав, маршрутизация запросов")
+ContainerQueue(Broker, "Брокер событий", "RabbitMQ", "Обмен событиями и командами между сервисами")
+ContainerDb(ScenarioServiceDb, "БД сценариев", "PostgreSQL", "Правила сценариев")
+
+Container_Boundary(ScenarioService, "Сценарии") {
+  Component(Api, "API", "Go, net/http", "Принимает REST-запросы")
+  Component(BrokerSubscriber, "Подписчик на брокер", "Go, amqp091-go", "Принимает состояния и недоступность устройств, события домов")
+  Component(Scheduler, "Планировщик", "Go, robfig/cron", "Запускает сценарии по расписанию")
+  Component(RuleEngine, "Обработчик правил", "Go", "Проверяет условия и определяет команды")
+  Component(CommandPublisher, "Отправитель команд", "Go, amqp091-go", "Публикует команды в брокер")
+  Component(Repository, "Репозиторий", "Go, pgx", "Читает, записывает и удаляет правила сценариев")
+}
+
+Rel(Gateway, Api, "Запросы", "HTTPS, REST")
+Rel(Broker, BrokerSubscriber, "Доставляет состояния и недоступность устройств, события домов")
+Rel(Repository, ScenarioServiceDb, "Читает и записывает", "SQL")
+Rel(Api, Repository, "Создаёт, изменяет и удаляет правила")
+Rel(BrokerSubscriber, RuleEngine, "События устройств для проверки правил")
+Rel(BrokerSubscriber, Repository, "События домов: удаляет правила сценариев дома")
+Rel(Scheduler, Repository, "Читает расписания")
+Rel(Scheduler, RuleEngine, "Запускает сценарии по времени")
+Rel(RuleEngine, Repository, "Читает правила")
+Rel(RuleEngine, CommandPublisher, "Передаёт команды на отправку")
+Rel(CommandPublisher, Broker, "Команды устройствам")
+@enduml

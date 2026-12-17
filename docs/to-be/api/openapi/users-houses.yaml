@@ -1,0 +1,413 @@
+openapi: 3.0.3
+info:
+  title: Users and Houses API
+  version: 1.0.0
+  description: |
+    REST API сервиса «Пользователи и дома» системы «Тёплый дом».
+    Сервис отвечает за вход, токены, проверку прав, пользователей, дома и состав пользователей дома.
+    Внешние запросы идут через API Gateway. Gateway использует /auth/verify для проверки токена и прав,
+    а сервис «Регистрация устройств» использует GET /houses/{houseId} для проверки существования дома.
+servers:
+  - url: https://api.warmhouse.example/api/v1
+    description: API Gateway
+tags:
+  - name: Auth
+    description: Вход и проверка токена
+  - name: Users
+    description: Пользователи
+  - name: Houses
+    description: Дома
+  - name: HouseUsers
+    description: Пользователи дома и их роли
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход по email и паролю
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Токен доступа
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Выход (токен отзывается)
+      operationId: logout
+      responses:
+        '204':
+          description: Токен отозван
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/verify:
+    get:
+      tags: [Auth]
+      summary: Проверить токен и права (для API Gateway)
+      operationId: verifyToken
+      description: Возвращает пользователя, его состояние и роли. Если передан houseId, возвращается роль в этом доме.
+      parameters:
+        - name: houseId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Токен действителен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users:
+    post:
+      tags: [Users]
+      summary: Регистрация пользователя
+      operationId: createUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Пользователь с таким email уже есть
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Текущий пользователь
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: Пользователь
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users/{userId}/status:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [Users]
+      summary: Изменить состояние пользователя (администратор)
+      operationId: setUserStatus
+      description: Состояния - активен, блокирован, только просмотр.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusInput'
+      responses:
+        '204':
+          description: Состояние изменено
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /houses:
+    get:
+      tags: [Houses]
+      summary: Дома текущего пользователя
+      operationId: listHouses
+      responses:
+        '200':
+          description: Список домов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/House'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Houses]
+      summary: Создать дом (создатель становится владельцем)
+      operationId: createHouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseInput'
+      responses:
+        '201':
+          description: Дом создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/House'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /houses/{houseId}:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [Houses]
+      summary: Получить дом (в том числе проверка существования для других сервисов)
+      operationId: getHouse
+      responses:
+        '200':
+          description: Дом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/House'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Houses]
+      summary: Изменить дом
+      operationId: updateHouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseInput'
+      responses:
+        '200':
+          description: Дом изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/House'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Houses]
+      summary: Удалить дом (публикуется событие house.deleted)
+      operationId: deleteHouse
+      responses:
+        '204':
+          description: Дом удалён
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /houses/{houseId}/users:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [HouseUsers]
+      summary: Пользователи дома
+      operationId: listHouseUsers
+      responses:
+        '200':
+          description: Список пользователей дома
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HouseUser'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [HouseUsers]
+      summary: Добавить пользователя в дом (публикуется house.user.added)
+      operationId: addHouseUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseUserInput'
+      responses:
+        '201':
+          description: Пользователь добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HouseUser'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /houses/{houseId}/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [HouseUsers]
+      summary: Изменить роль пользователя в доме
+      operationId: setHouseUserRole
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: '#/components/schemas/HouseRole' }
+      responses:
+        '204':
+          description: Роль изменена
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [HouseUsers]
+      summary: Удалить пользователя из дома (публикуется house.user.removed)
+      operationId: removeHouseUser
+      responses:
+        '204':
+          description: Пользователь удалён из дома
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    HouseId:
+      name: houseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Ошибка в запросе
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Не передан или недействителен токен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав или пользователь заблокирован
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    UserStatus:
+      type: string
+      enum: [active, blocked, view_only]
+    HouseRole:
+      type: string
+      enum: [owner, member]
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+    TokenResponse:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
+    VerifyResponse:
+      type: object
+      required: [userId, status]
+      properties:
+        userId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        adminRole:
+          type: string
+          nullable: true
+          description: Роль администратора; пусто для обычного пользователя
+        houseRole:
+          allOf:
+            - $ref: '#/components/schemas/HouseRole'
+          nullable: true
+          description: Роль в доме из параметра houseId
+    UserInput:
+      type: object
+      required: [email, password, name]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+        name: { type: string }
+    User:
+      type: object
+      required: [id, email, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/UserStatus' }
+    StatusInput:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/UserStatus' }
+    HouseInput:
+      type: object
+      required: [name, address]
+      properties:
+        name: { type: string }
+        address: { type: string }
+    House:
+      allOf:
+        - $ref: '#/components/schemas/HouseInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+    HouseUserInput:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/HouseRole' }
+    HouseUser:
+      type: object
+      required: [userId, name, role]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/HouseRole' }

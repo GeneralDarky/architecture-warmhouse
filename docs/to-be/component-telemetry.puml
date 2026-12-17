@@ -1,0 +1,21 @@
+@startuml
+title Warmhouse Component Diagram: Telemetry (To-Be)
+top to bottom direction
+!include <C4/C4_Component>
+
+Container(Gateway, "API Gateway", "Go, net/http", "Единая точка входа: проверка токена и прав, маршрутизация запросов")
+ContainerQueue(Broker, "Брокер событий", "RabbitMQ", "Обмен событиями и командами между сервисами")
+ContainerDb(TelemetryServiceDb, "БД телеметрии", "PostgreSQL", "История состояний устройств")
+
+Container_Boundary(TelemetryService, "Телеметрия") {
+  Component(Api, "API", "Go, net/http", "Принимает REST-запросы")
+  Component(BrokerSubscriber, "Подписчик на брокер", "Go, amqp091-go", "Принимает состояния и сведения о недоступности устройств")
+  Component(Repository, "Репозиторий", "Go, pgx", "Читает и записывает историю состояний устройств")
+}
+
+Rel(Gateway, Api, "Запросы", "HTTPS, REST")
+Rel(Broker, BrokerSubscriber, "Доставляет состояния и недоступность устройств")
+Rel(Repository, TelemetryServiceDb, "Читает и записывает", "SQL")
+Rel(Api, Repository, "Читает историю телеметрии")
+Rel(BrokerSubscriber, Repository, "Сохраняет состояния и недоступность устройств")
+@enduml

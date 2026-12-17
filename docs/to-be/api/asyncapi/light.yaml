@@ -1,0 +1,143 @@
+asyncapi: 3.0.0
+info:
+  title: Light Events
+  version: 1.0.0
+  description: |
+    События сервиса «Освещение» через брокер RabbitMQ.
+    Сервис принимает команды сценариев для типа light и публикует состояние светильников
+    и недоступность устройств. Состояние публикуется и после ручного переключения
+    выключателем, чтобы система видела фактическое состояние.
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    description: Брокер событий системы
+defaultContentType: application/json
+channels:
+  deviceCommand:
+    address: command.light
+    description: Команды сценариев устройствам типа light (публикует «Сценарии»)
+    messages:
+      deviceCommand:
+        $ref: '#/components/messages/DeviceCommand'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.commands
+          type: topic
+          durable: true
+  deviceStateChanged:
+    address: device.state.changed
+    description: Изменение состояния устройства
+    messages:
+      deviceStateChanged:
+        $ref: '#/components/messages/DeviceStateChanged'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  deviceUnavailable:
+    address: device.unavailable
+    description: Устройство перестало отвечать
+    messages:
+      deviceUnavailable:
+        $ref: '#/components/messages/DeviceUnavailable'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+operations:
+  onDeviceCommand:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceCommand'
+    summary: Выполняет команду сценария
+  publishDeviceStateChanged:
+    action: send
+    channel:
+      $ref: '#/channels/deviceStateChanged'
+    summary: Публикует состояние светильника (после команды, опроса или ручного переключения)
+  publishDeviceUnavailable:
+    action: send
+    channel:
+      $ref: '#/channels/deviceUnavailable'
+    summary: Публикует недоступность устройства (нет ответа на опрос или сообщение о недоступности)
+components:
+  messages:
+    DeviceCommand:
+      name: DeviceCommand
+      title: Команда устройству
+      payload:
+        $ref: '#/components/schemas/DeviceCommandPayload'
+    DeviceStateChanged:
+      name: DeviceStateChanged
+      title: Изменение состояния устройства
+      payload:
+        $ref: '#/components/schemas/DeviceStateChangedPayload'
+    DeviceUnavailable:
+      name: DeviceUnavailable
+      title: Устройство недоступно
+      payload:
+        $ref: '#/components/schemas/DeviceUnavailablePayload'
+  schemas:
+    DeviceCommandPayload:
+      type: object
+      required: [requestId, scenarioId, houseId, deviceId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        scenarioId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        command:
+          type: string
+          enum: [turn_on, turn_off, keep_level, set_color]
+          description: Код команды из справочника типа устройства
+        params:
+          type: object
+          additionalProperties: true
+          properties:
+            brightness: { type: integer, minimum: 0, maximum: 100 }
+            color:
+              type: object
+              properties:
+                r: { type: integer, minimum: 0, maximum: 255 }
+                g: { type: integer, minimum: 0, maximum: 255 }
+                b: { type: integer, minimum: 0, maximum: 255 }
+        issuedAt: { type: string, format: date-time }
+    DeviceStateChangedPayload:
+      type: object
+      required: [deviceId, houseId, state, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        requestId:
+          type: string
+          format: uuid
+          description: Команда, которую подтверждает это состояние (пусто, если состояние изменилось вручную или по опросу)
+        state:
+          type: object
+          additionalProperties: true
+          properties:
+            is_on: { type: boolean }
+            brightness: { type: integer, minimum: 0, maximum: 100 }
+            color:
+              type: object
+              properties:
+                r: { type: integer, minimum: 0, maximum: 255 }
+                g: { type: integer, minimum: 0, maximum: 255 }
+                b: { type: integer, minimum: 0, maximum: 255 }
+        occurredAt: { type: string, format: date-time }
+    DeviceUnavailablePayload:
+      type: object
+      required: [deviceId, houseId, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
