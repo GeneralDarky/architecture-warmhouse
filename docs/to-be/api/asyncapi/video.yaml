@@ -1,0 +1,161 @@
+asyncapi: 3.0.0
+info:
+  title: Video Events
+  version: 1.0.0
+  description: |
+    События сервиса «Видеонаблюдение» через брокер RabbitMQ.
+    Сервис принимает команды сценариев для типа camera, публикует состояние камер,
+    недоступность устройств и события камер (обнаружено движение).
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    description: Брокер событий системы
+defaultContentType: application/json
+channels:
+  deviceCommand:
+    address: command.camera
+    description: Команды сценариев устройствам типа camera (публикует «Сценарии»)
+    messages:
+      deviceCommand:
+        $ref: '#/components/messages/DeviceCommand'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.commands
+          type: topic
+          durable: true
+  deviceStateChanged:
+    address: device.state.changed
+    description: Изменение состояния устройства
+    messages:
+      deviceStateChanged:
+        $ref: '#/components/messages/DeviceStateChanged'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  deviceUnavailable:
+    address: device.unavailable
+    description: Устройство перестало отвечать
+    messages:
+      deviceUnavailable:
+        $ref: '#/components/messages/DeviceUnavailable'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  cameraMotionDetected:
+    address: camera.motion.detected
+    description: Камера обнаружила движение
+    messages:
+      cameraMotionDetected:
+        $ref: '#/components/messages/CameraMotionDetected'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+operations:
+  onDeviceCommand:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceCommand'
+    summary: Выполняет команду сценария
+  publishDeviceStateChanged:
+    action: send
+    channel:
+      $ref: '#/channels/deviceStateChanged'
+    summary: Публикует состояние камеры (после команды или опроса)
+  publishDeviceUnavailable:
+    action: send
+    channel:
+      $ref: '#/channels/deviceUnavailable'
+    summary: Публикует недоступность устройства (нет ответа на опрос или сообщение о недоступности)
+  publishCameraMotionDetected:
+    action: send
+    channel:
+      $ref: '#/channels/cameraMotionDetected'
+    summary: Публикует обнаружение движения
+components:
+  messages:
+    DeviceCommand:
+      name: DeviceCommand
+      title: Команда устройству
+      payload:
+        $ref: '#/components/schemas/DeviceCommandPayload'
+    DeviceStateChanged:
+      name: DeviceStateChanged
+      title: Изменение состояния устройства
+      payload:
+        $ref: '#/components/schemas/DeviceStateChangedPayload'
+    DeviceUnavailable:
+      name: DeviceUnavailable
+      title: Устройство недоступно
+      payload:
+        $ref: '#/components/schemas/DeviceUnavailablePayload'
+    CameraMotionDetected:
+      name: CameraMotionDetected
+      title: Обнаружено движение
+      payload:
+        $ref: '#/components/schemas/CameraMotionDetectedPayload'
+  schemas:
+    DeviceCommandPayload:
+      type: object
+      required: [requestId, scenarioId, houseId, deviceId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        scenarioId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        command:
+          type: string
+          enum: [start_recording, stop_recording]
+          description: Код команды из справочника типа устройства
+        params:
+          type: object
+          additionalProperties: true
+        issuedAt: { type: string, format: date-time }
+    DeviceStateChangedPayload:
+      type: object
+      required: [deviceId, houseId, state, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        requestId:
+          type: string
+          format: uuid
+          description: Команда, которую подтверждает это состояние (пусто, если состояние изменилось вручную или по опросу)
+        state:
+          type: object
+          additionalProperties: true
+          properties:
+            is_recording: { type: boolean }
+        occurredAt: { type: string, format: date-time }
+    DeviceUnavailablePayload:
+      type: object
+      required: [deviceId, houseId, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+    CameraMotionDetectedPayload:
+      type: object
+      required: [deviceId, houseId, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        recordingId:
+          type: string
+          format: uuid
+          description: Запись, в которую попал момент движения (если запись идёт)
+        occurredAt: { type: string, format: date-time }

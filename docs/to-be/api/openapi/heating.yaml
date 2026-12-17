@@ -1,0 +1,192 @@
+openapi: 3.0.3
+info:
+  title: Heating API
+  version: 1.0.0
+  description: |
+    REST API сервиса «Отопление» системы «Тёплый дом».
+    Сервис хранит состояние отопления, принимает команды пользователя и передаёт их устройству.
+    Текущая температура приходит от устройства; если данных нет или они устарели,
+    сервис переводит отопление в безопасный режим и публикует недоступность устройства.
+    Запросы приходят через API Gateway, который проверяет токен и права на дом.
+servers:
+  - url: https://api.warmhouse.example/api/v1
+    description: API Gateway
+tags:
+  - name: Heating
+    description: Отопление дома
+security:
+  - bearerAuth: []
+paths:
+  /houses/{houseId}/heating:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [Heating]
+      summary: Состояние отопления всех устройств дома
+      operationId: listHeatingStates
+      responses:
+        '200':
+          description: Состояния отопления
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HeatingState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /heating/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [Heating]
+      summary: Состояние отопления устройства
+      operationId: getHeatingState
+      responses:
+        '200':
+          description: Состояние отопления
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeatingState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /heating/{deviceId}/commands:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      tags: [Heating]
+      summary: Отправить команду устройству
+      operationId: sendHeatingCommand
+      description: |
+        Команда пользователя передаётся устройству сразу, без брокера.
+        Ответ 202 означает, что команда отправлена; пока устройство не подтвердило
+        новое состояние, в состоянии заполнено поле pendingCommand.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandInput'
+            examples:
+              turnOn:
+                value: { command: turn_on }
+              keepLevel:
+                value: { command: keep_level, params: { targetTemperature: 22.5 } }
+      responses:
+        '202':
+          description: Команда отправлена устройству
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandAccepted'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/DeviceUnavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    HouseId:
+      name: houseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Ошибка в запросе
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Не передан или недействителен токен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DeviceUnavailable:
+      description: Устройство недоступно, команда не отправлена
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    HeatingState:
+      type: object
+      required: [deviceId, houseId, isOn, available, updatedAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        isOn: { type: boolean }
+        targetTemperature: { type: number, format: float, nullable: true, example: 22.5 }
+        currentTemperature: { type: number, format: float, nullable: true, example: 21.8 }
+        available:
+          type: boolean
+          description: false - устройство не отвечает, отопление в безопасном режиме
+        pendingCommand: { $ref: '#/components/schemas/PendingCommand' }
+        updatedAt:
+          type: string
+          format: date-time
+          description: Время последнего показания устройства
+    PendingCommand:
+      type: object
+      nullable: true
+      description: Отправленная команда, которую устройство ещё не подтвердило (интерфейс показывает «включается / выключается»)
+      required: [requestId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        command: { type: string, example: turn_on }
+        issuedAt: { type: string, format: date-time }
+    CommandInput:
+      type: object
+      description: Для keep_level в params передаётся targetTemperature.
+      required: [command]
+      properties:
+        command:
+          type: string
+          enum: [turn_on, turn_off, keep_level]
+          description: Код команды из справочника типа устройства
+        params:
+          type: object
+          additionalProperties: true
+          properties:
+            targetTemperature:
+              type: number
+              format: float
+              minimum: 5
+              maximum: 35
+              example: 22.5
+              description: Поддерживаемая температура, °C (для keep_level)
+    CommandAccepted:
+      type: object
+      required: [requestId, deviceId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        command: { type: string }
+        issuedAt: { type: string, format: date-time }

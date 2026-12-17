@@ -1,0 +1,304 @@
+openapi: 3.0.3
+info:
+  title: Video API
+  version: 1.0.0
+  description: |
+    REST API сервиса «Видеонаблюдение» системы «Тёплый дом».
+    Сервис хранит состояние камер и каталог записей; сами видеофайлы лежат в хранилище S3.
+    Видео отдаётся по временной ссылке, которую сервис выдаёт после проверки прав.
+    Запросы приходят через API Gateway, который проверяет токен и права на дом.
+servers:
+  - url: https://api.warmhouse.example/api/v1
+    description: API Gateway
+tags:
+  - name: Cameras
+    description: Камеры дома
+  - name: Recordings
+    description: Видеозаписи и видеопоток
+security:
+  - bearerAuth: []
+paths:
+  /houses/{houseId}/cameras:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [Cameras]
+      summary: Состояние всех камер дома
+      operationId: listCameraStates
+      responses:
+        '200':
+          description: Состояния камер
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CameraState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /cameras/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [Cameras]
+      summary: Состояние камеры
+      operationId: getCameraState
+      responses:
+        '200':
+          description: Состояние камеры
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CameraState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /cameras/{deviceId}/commands:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      tags: [Cameras]
+      summary: Отправить команду устройству
+      operationId: sendCameraCommand
+      description: |
+        Команда пользователя передаётся устройству сразу, без брокера.
+        Ответ 202 означает, что команда отправлена; пока устройство не подтвердило
+        новое состояние, в состоянии заполнено поле pendingCommand.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandInput'
+            examples:
+              startRecording:
+                value: { command: start_recording }
+      responses:
+        '202':
+          description: Команда отправлена устройству
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandAccepted'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/DeviceUnavailable' }
+  /cameras/{deviceId}/live:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [Recordings]
+      summary: Ссылка на живой видеопоток камеры
+      operationId: getLiveStream
+      responses:
+        '200':
+          description: Временная ссылка на поток
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoLink'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/DeviceUnavailable' }
+  /cameras/{deviceId}/recordings:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [Recordings]
+      summary: Каталог записей камеры
+      operationId: listRecordings
+      description: Записи отсортированы от новых к старым.
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Страница каталога
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingPage'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /recordings/{recordingId}:
+    parameters:
+      - $ref: '#/components/parameters/RecordingId'
+    get:
+      tags: [Recordings]
+      summary: Запись и ссылка на её просмотр
+      operationId: getRecording
+      responses:
+        '200':
+          description: Запись со временной ссылкой на файл
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingWithLink'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    HouseId:
+      name: houseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RecordingId:
+      name: recordingId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    From:
+      name: from
+      in: query
+      required: false
+      description: Начало периода (включительно)
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      required: false
+      description: Конец периода (не включая)
+      schema: { type: string, format: date-time }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Значение nextCursor из предыдущего ответа
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: Ошибка в запросе
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Не передан или недействителен токен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DeviceUnavailable:
+      description: Устройство недоступно, команда не отправлена
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    CameraState:
+      type: object
+      required: [deviceId, houseId, isRecording, available, updatedAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        isRecording: { type: boolean }
+        available: { type: boolean }
+        pendingCommand: { $ref: '#/components/schemas/PendingCommand' }
+        updatedAt: { type: string, format: date-time }
+    PendingCommand:
+      type: object
+      nullable: true
+      description: Отправленная команда, которую устройство ещё не подтвердило (интерфейс показывает «запись включается / выключается»)
+      required: [requestId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        command: { type: string, example: start_recording }
+        issuedAt: { type: string, format: date-time }
+    CommandInput:
+      type: object
+      description: Команды камеры без параметров.
+      required: [command]
+      properties:
+        command:
+          type: string
+          enum: [start_recording, stop_recording]
+          description: Код команды из справочника типа устройства
+        params:
+          type: object
+          additionalProperties: true
+    CommandAccepted:
+      type: object
+      required: [requestId, deviceId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        command: { type: string }
+        issuedAt: { type: string, format: date-time }
+    Recording:
+      type: object
+      required: [id, deviceId, houseId, startedAt]
+      properties:
+        id: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        startedAt: { type: string, format: date-time }
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Пусто, пока запись идёт
+        sizeBytes: { type: integer, format: int64, nullable: true }
+    RecordingPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Recording' }
+        nextCursor:
+          type: string
+          nullable: true
+          description: Пусто, если записей больше нет
+    VideoLink:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Временная ссылка (поток HLS или файл в S3)
+        expiresAt: { type: string, format: date-time }
+    RecordingWithLink:
+      allOf:
+        - $ref: '#/components/schemas/Recording'
+        - type: object
+          required: [video]
+          properties:
+            video: { $ref: '#/components/schemas/VideoLink' }

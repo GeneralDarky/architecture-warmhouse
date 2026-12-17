@@ -1,0 +1,299 @@
+openapi: 3.0.3
+info:
+  title: Device Registration API
+  version: 1.0.0
+  description: |
+    REST API сервиса «Регистрация устройств» системы «Тёплый дом».
+    При регистрации сервис проверяет, что дом существует (запрос в «Пользователи и дома»),
+    запрашивает у устройства его тип и сверяет тип со справочником.
+    Запросы приходят через API Gateway, который проверяет токен и права.
+servers:
+  - url: https://api.warmhouse.example/api/v1
+    description: API Gateway
+tags:
+  - name: Devices
+    description: Устройства дома
+  - name: DeviceTypes
+    description: Справочник типов устройств
+security:
+  - bearerAuth: []
+paths:
+  /houses/{houseId}/devices:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [Devices]
+      summary: Список устройств дома
+      operationId: listDevices
+      parameters:
+        - name: deviceTypeId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Список устройств
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Device'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Devices]
+      summary: Зарегистрировать устройство в доме
+      operationId: registerDevice
+      description: |
+        Проверяет дом, запрашивает у устройства тип, сверяет его со справочником
+        и сохраняет устройство. После сохранения публикуется событие device.registered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceInput'
+      responses:
+        '201':
+          description: Устройство зарегистрировано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Устройство с таким адресом уже зарегистрировано
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: Тип устройства отсутствует в справочнике
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: Устройство не ответило на запрос типа
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /devices/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [Devices]
+      summary: Получить устройство
+      operationId: getDevice
+      responses:
+        '200':
+          description: Устройство
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Devices]
+      summary: Переименовать устройство
+      operationId: renameDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '200':
+          description: Устройство изменено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Devices]
+      summary: Удалить устройство (публикуется device.removed)
+      operationId: deleteDevice
+      responses:
+        '204':
+          description: Устройство удалено
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /device-types:
+    get:
+      tags: [DeviceTypes]
+      summary: Справочник типов устройств
+      operationId: listDeviceTypes
+      responses:
+        '200':
+          description: Список типов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceType'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [DeviceTypes]
+      summary: Добавить тип устройства (администратор)
+      operationId: createDeviceType
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceTypeInput'
+      responses:
+        '201':
+          description: Тип добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceType'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Тип с таким кодом уже есть
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /device-types/{deviceTypeId}:
+    parameters:
+      - name: deviceTypeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [DeviceTypes]
+      summary: Изменить тип устройства (администратор)
+      operationId: updateDeviceType
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceTypeInput'
+      responses:
+        '200':
+          description: Тип изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceType'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [DeviceTypes]
+      summary: Удалить тип устройства (администратор)
+      operationId: deleteDeviceType
+      responses:
+        '204':
+          description: Тип удалён
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Тип используется зарегистрированными устройствами
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    HouseId:
+      name: houseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Ошибка в запросе
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Не передан или недействителен токен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    DeviceInput:
+      type: object
+      required: [name, address]
+      properties:
+        name: { type: string, example: Котёл в подвале }
+        address:
+          type: string
+          description: Адрес устройства в сети, по которому сервис запрашивает его тип
+          example: 192.168.1.20
+    Device:
+      type: object
+      required: [id, houseId, deviceTypeId, name, address]
+      properties:
+        id: { type: string, format: uuid }
+        houseId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Пусто, если устройство отвязано от дома
+        deviceTypeId: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+    DeviceTypeInput:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          example: heating
+        name:
+          type: string
+          example: Отопление
+    DeviceType:
+      allOf:
+        - $ref: '#/components/schemas/DeviceTypeInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }

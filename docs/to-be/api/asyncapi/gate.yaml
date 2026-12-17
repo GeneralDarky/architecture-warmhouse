@@ -1,0 +1,130 @@
+asyncapi: 3.0.0
+info:
+  title: Gate Events
+  version: 1.0.0
+  description: |
+    События сервиса «Ворота» через брокер RabbitMQ.
+    Сервис принимает команды сценариев для типа gate и публикует положение ворот
+    и недоступность устройств. Положение публикуется и после открытия с пульта,
+    чтобы система видела фактическое состояние.
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    description: Брокер событий системы
+defaultContentType: application/json
+channels:
+  deviceCommand:
+    address: command.gate
+    description: Команды сценариев устройствам типа gate (публикует «Сценарии»)
+    messages:
+      deviceCommand:
+        $ref: '#/components/messages/DeviceCommand'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.commands
+          type: topic
+          durable: true
+  deviceStateChanged:
+    address: device.state.changed
+    description: Изменение состояния устройства
+    messages:
+      deviceStateChanged:
+        $ref: '#/components/messages/DeviceStateChanged'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  deviceUnavailable:
+    address: device.unavailable
+    description: Устройство перестало отвечать
+    messages:
+      deviceUnavailable:
+        $ref: '#/components/messages/DeviceUnavailable'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+operations:
+  onDeviceCommand:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceCommand'
+    summary: Выполняет команду сценария
+  publishDeviceStateChanged:
+    action: send
+    channel:
+      $ref: '#/channels/deviceStateChanged'
+    summary: Публикует положение ворот (после команды, опроса или открытия с пульта)
+  publishDeviceUnavailable:
+    action: send
+    channel:
+      $ref: '#/channels/deviceUnavailable'
+    summary: Публикует недоступность устройства (нет ответа на опрос или сообщение о недоступности)
+components:
+  messages:
+    DeviceCommand:
+      name: DeviceCommand
+      title: Команда устройству
+      payload:
+        $ref: '#/components/schemas/DeviceCommandPayload'
+    DeviceStateChanged:
+      name: DeviceStateChanged
+      title: Изменение состояния устройства
+      payload:
+        $ref: '#/components/schemas/DeviceStateChangedPayload'
+    DeviceUnavailable:
+      name: DeviceUnavailable
+      title: Устройство недоступно
+      payload:
+        $ref: '#/components/schemas/DeviceUnavailablePayload'
+  schemas:
+    DeviceCommandPayload:
+      type: object
+      required: [requestId, scenarioId, houseId, deviceId, command, issuedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        scenarioId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        command:
+          type: string
+          enum: [open, close, stop]
+          description: Код команды из справочника типа устройства
+        params:
+          type: object
+          additionalProperties: true
+        issuedAt: { type: string, format: date-time }
+    DeviceStateChangedPayload:
+      type: object
+      required: [deviceId, houseId, state, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        requestId:
+          type: string
+          format: uuid
+          description: Команда, которую подтверждает это состояние (пусто, если состояние изменилось вручную или по опросу)
+        state:
+          type: object
+          additionalProperties: true
+          properties:
+            position:
+              type: string
+              enum: [open, closed, opening, closing, stopped]
+        occurredAt: { type: string, format: date-time }
+    DeviceUnavailablePayload:
+      type: object
+      required: [deviceId, houseId, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }

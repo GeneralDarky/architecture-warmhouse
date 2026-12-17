@@ -1,0 +1,82 @@
+asyncapi: 3.0.0
+info:
+  title: Telemetry Events
+  version: 1.0.0
+  description: |
+    События, которые принимает сервис «Телеметрия» через брокер RabbitMQ.
+    Сервис ничего не публикует: он сохраняет состояния и недоступность устройств в историю.
+servers:
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    description: Брокер событий системы
+defaultContentType: application/json
+channels:
+  deviceStateChanged:
+    address: device.state.changed
+    description: Изменение состояния устройства (публикуют отопление, освещение, ворота, видеонаблюдение)
+    messages:
+      deviceStateChanged:
+        $ref: '#/components/messages/DeviceStateChanged'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+  deviceUnavailable:
+    address: device.unavailable
+    description: Устройство перестало отвечать
+    messages:
+      deviceUnavailable:
+        $ref: '#/components/messages/DeviceUnavailable'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: warmhouse.events
+          type: topic
+          durable: true
+operations:
+  onDeviceStateChanged:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceStateChanged'
+    summary: Сохраняет состояние устройства в историю
+  onDeviceUnavailable:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceUnavailable'
+    summary: Сохраняет недоступность устройства в историю
+components:
+  messages:
+    DeviceStateChanged:
+      name: DeviceStateChanged
+      title: Изменение состояния устройства
+      payload:
+        $ref: '#/components/schemas/DeviceStateChangedPayload'
+    DeviceUnavailable:
+      name: DeviceUnavailable
+      title: Устройство недоступно
+      payload:
+        $ref: '#/components/schemas/DeviceUnavailablePayload'
+  schemas:
+    DeviceStateChangedPayload:
+      type: object
+      required: [deviceId, houseId, state, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        state:
+          type: object
+          description: Параметры состояния, например current_temperature, is_on, position
+          additionalProperties: true
+        occurredAt: { type: string, format: date-time }
+    DeviceUnavailablePayload:
+      type: object
+      required: [deviceId, houseId, occurredAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }

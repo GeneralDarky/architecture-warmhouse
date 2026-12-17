@@ -1,0 +1,29 @@
+@startuml
+title Warmhouse Component Diagram: Communication (To-Be)
+top to bottom direction
+!include <C4/C4_Component>
+
+Container(Gateway, "API Gateway", "Go, net/http", "Единая точка входа: проверка токена и прав, маршрутизация запросов")
+ContainerQueue(Broker, "Брокер событий", "RabbitMQ", "Обмен событиями и командами между сервисами")
+ContainerDb(CommunicationServiceDb, "БД коммуникации", "PostgreSQL", "Контакты и уведомления")
+System_Ext(channels, "Каналы уведомлений", "Телефон, почта, мессенджеры")
+
+Container_Boundary(CommunicationService, "Коммуникации") {
+  Component(Api, "API", "Go, net/http", "Принимает REST-запросы")
+  Component(BrokerSubscriber, "Подписчик на брокер", "Go, amqp091-go", "Принимает события устройств и домов")
+  Component(NotificationBuilder, "Формирование уведомлений", "Go", "Определяет получателей и формирует уведомления")
+  Component(ChannelClient, "Клиент каналов", "Go, net/http", "Отправляет уведомления и получает статус доставки")
+  Component(Repository, "Репозиторий", "Go, pgx", "Читает и записывает контакты, уведомления и статусы доставки")
+}
+
+Rel(Gateway, Api, "Запросы", "HTTPS, REST")
+Rel(Broker, BrokerSubscriber, "Доставляет события устройств и домов")
+Rel(Repository, CommunicationServiceDb, "Читает и записывает", "SQL")
+Rel(Api, Repository, "Управляет контактами, читает историю уведомлений")
+Rel(BrokerSubscriber, NotificationBuilder, "События устройств")
+Rel(BrokerSubscriber, Repository, "События домов: обновляет получателей")
+Rel(NotificationBuilder, Repository, "Читает получателей, сохраняет уведомления")
+Rel(NotificationBuilder, ChannelClient, "Передаёт уведомление на отправку")
+BiRel(ChannelClient, channels, "Отправляет уведомления и получает статус доставки")
+Rel(ChannelClient, Repository, "Сохраняет статус доставки")
+@enduml

@@ -192,3 +192,8 @@ build/
 
 tmp/
 task-*
+
+node_modules/
+npm-debug.log*
+.env
+.DS_Store

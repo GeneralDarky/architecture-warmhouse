@@ -1,0 +1,177 @@
+openapi: 3.0.3
+info:
+  title: Telemetry API
+  version: 1.0.0
+  description: |
+    REST API сервиса «Телеметрия» системы «Тёплый дом».
+    Сервис только отдаёт историю состояний устройств; записи он сохраняет сам
+    из событий брокера (см. AsyncAPI). Запросы приходят через API Gateway,
+    который проверяет токен и права на дом.
+servers:
+  - url: https://api.warmhouse.example/api/v1
+    description: API Gateway
+tags:
+  - name: Telemetry
+    description: История состояний устройств
+security:
+  - bearerAuth: []
+paths:
+  /devices/{deviceId}/telemetry:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [Telemetry]
+      summary: История состояний устройства
+      operationId: getDeviceTelemetry
+      description: Записи отсортированы от новых к старым.
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Страница истории
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryPage'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /devices/{deviceId}/telemetry/latest:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [Telemetry]
+      summary: Последнее известное состояние устройства
+      operationId: getLatestDeviceTelemetry
+      responses:
+        '200':
+          description: Последняя запись
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryRecord'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /houses/{houseId}/telemetry:
+    parameters:
+      - $ref: '#/components/parameters/HouseId'
+    get:
+      tags: [Telemetry]
+      summary: История состояний всех устройств дома
+      operationId: getHouseTelemetry
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Страница истории
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryPage'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    HouseId:
+      name: houseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    From:
+      name: from
+      in: query
+      required: false
+      description: Начало периода (включительно)
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      required: false
+      description: Конец периода (не включая)
+      schema: { type: string, format: date-time }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Значение nextCursor из предыдущего ответа
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: Ошибка в запросе
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Не передан или недействителен токен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Устройство, дом или записи не найдены
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    TelemetryRecord:
+      type: object
+      required: [id, deviceId, houseId, kind, occurredAt]
+      properties:
+        id: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        houseId: { type: string, format: uuid }
+        kind:
+          type: string
+          enum: [state, unavailable]
+          description: state - изменение состояния, unavailable - устройство перестало отвечать
+        state:
+          type: object
+          additionalProperties: true
+          description: Параметры состояния (только для kind = state)
+        occurredAt: { type: string, format: date-time }
+    TelemetryPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TelemetryRecord'
+        nextCursor:
+          type: string
+          nullable: true
+          description: Пусто, если записей больше нет

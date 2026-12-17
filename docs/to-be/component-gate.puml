@@ -1,0 +1,36 @@
+@startuml
+title Warmhouse Component Diagram: Gate (To-Be)
+top to bottom direction
+!include <C4/C4_Component>
+Container(Gateway, "API Gateway", "Go, net/http", "Единая точка входа: проверка токена и прав, маршрутизация запросов")
+ContainerQueue(Broker, "Брокер событий", "RabbitMQ", "Обмен событиями и командами между сервисами")
+ContainerDb(GateServiceDb, "БД ворот", "PostgreSQL", "Состояние ворот")
+System_Ext(devices, "Устройства умного дома", "Приводы и датчики ворот")
+
+Container_Boundary(GateService, "Ворота") {
+  Component(Api, "API", "Go, net/http", "Принимает REST-запросы")
+  Component(BrokerSubscriber, "Подписчик на брокер", "Go, amqp091-go", "Принимает команды сценариев")
+  Component(CommandHandler, "Обработчик команд", "Go", "Обрабатывает команды")
+  Component(StateManager, "Менеджер состояния", "Go", "Хранит состояние ворот")
+  Component(StateRequestor, "Опрос устройств", "Go, time.Ticker", "Опрашивает устройства и проверяет их доступность")
+  Component(StateReceiver, "Приём данных устройств", "Go", "Получает данные, события и сообщения о недоступности устройств")
+  Component(DeviceClient, "Клиент устройств", "Go", "Обмен с устройствами по стандартным протоколам")
+  Component(EventPublisher, "Публикатор событий", "Go, amqp091-go", "Публикует события")
+  Component(Repository, "Репозиторий", "Go, pgx", "Читает и записывает состояние ворот")
+}
+Rel(Gateway, Api, "Запросы", "HTTPS, REST")
+Rel(Broker, BrokerSubscriber, "Команды сценариев")
+Rel(EventPublisher, Broker, "События")
+Rel(Repository, GateServiceDb, "Читает и записывает", "SQL")
+Rel(Api, CommandHandler, "Команды пользователя")
+Rel(BrokerSubscriber, CommandHandler, "Команды сценариев")
+Rel(CommandHandler, StateManager, "Фиксирует отправленную команду")
+Rel(CommandHandler, DeviceClient, "Отправляет команду")
+Rel(StateRequestor, DeviceClient, "Запрашивает данные")
+BiRel(DeviceClient, devices, "Команды, опрос и данные", "Стандартные протоколы")
+Rel(DeviceClient, StateReceiver, "Передаёт данные устройств")
+Rel(StateReceiver, StateManager, "Обновляет состояние")
+Rel(StateManager, Repository, "Сохраняет и читает состояние")
+Rel(StateManager, EventPublisher, "Передаёт изменения состояния")
+Rel(Api, StateManager, "Читает состояние")
+@enduml

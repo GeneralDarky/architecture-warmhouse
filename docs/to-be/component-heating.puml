@@ -1,0 +1,38 @@
+@startuml
+title Warmhouse Component Diagram: Heating (To-Be)
+top to bottom direction
+!include <C4/C4_Component>
+
+Container(Gateway, "API Gateway", "Go, net/http", "Единая точка входа: проверка токена и прав, маршрутизация запросов")
+ContainerQueue(Broker, "Брокер событий", "RabbitMQ", "Обмен событиями и командами между сервисами")
+ContainerDb(HeatingServiceDb, "БД отопления", "PostgreSQL", "Состояние и настройки отопления")
+System_Ext(devices, "Устройства умного дома", "Отопление и датчики температуры")
+
+Container_Boundary(HeatingService, "Отопление") {
+  Component(Api, "API", "Go, net/http", "Принимает REST-запросы")
+  Component(BrokerSubscriber, "Подписчик на брокер", "Go, amqp091-go", "Принимает команды сценариев")
+  Component(CommandHandler, "Обработчик команд", "Go", "Обрабатывает команды")
+  Component(StateManager, "Менеджер состояния", "Go", "Хранит состояние отопления")
+  Component(StateRequestor, "Опрос устройств", "Go, time.Ticker", "Опрашивает устройства и проверяет их доступность")
+  Component(StateReceiver, "Приём данных устройств", "Go", "Получает данные, события и сообщения о недоступности устройств")
+  Component(DeviceClient, "Клиент устройств", "Go", "Обмен с устройствами по стандартным протоколам")
+  Component(EventPublisher, "Публикатор событий", "Go, amqp091-go", "Публикует события")
+  Component(Repository, "Репозиторий", "Go, pgx", "Читает и записывает состояние отопления")
+}
+
+Rel(Gateway, Api, "Запросы", "HTTPS, REST")
+Rel(Broker, BrokerSubscriber, "Команды сценариев")
+Rel(EventPublisher, Broker, "События")
+Rel(Repository, HeatingServiceDb, "Читает и записывает", "SQL")
+Rel(Api, CommandHandler, "Команды пользователя")
+Rel(BrokerSubscriber, CommandHandler, "Команды сценариев")
+Rel(CommandHandler, StateManager, "Обновляет состояние")
+Rel(CommandHandler, DeviceClient, "Отправляет команду")
+Rel(StateRequestor, DeviceClient, "Запрашивает данные")
+BiRel(DeviceClient, devices, "Команды, опрос и данные", "Стандартные протоколы")
+Rel(DeviceClient, StateReceiver, "Передаёт данные устройств")
+Rel(StateReceiver, StateManager, "Обновляет состояние")
+Rel(StateManager, Repository, "Сохраняет и читает состояние")
+Rel(StateManager, EventPublisher, "Передаёт изменения состояния")
+Rel(Api, StateManager, "Читает состояние")
+@enduml
